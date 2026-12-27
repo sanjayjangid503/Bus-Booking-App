@@ -100,6 +100,7 @@ function UserMenu() {
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
           <div className="p-1.5">
+            {user.role === "ADMIN" && <Link href="/admin" role="menuitem" onClick={() => setOpen(false)} className="flex rounded-xl px-3 py-2.5 text-sm font-semibold text-brand hover:bg-surface-2">Admin panel</Link>}
             <Link
               href="/bookings"
               role="menuitem"

@@ -27,7 +27,7 @@ export function SearchResults() {
   const rawDate = params.get("date") ?? "";
   const date = rawDate && rawDate >= today ? rawDate : today;
 
-  const query = { from, to, busType, page, limit: PAGE_SIZE };
+  const query = { from, to, date, busType, page, limit: PAGE_SIZE };
   const { data, loading, error, refetch } = useQuery(JSON.stringify(query), () => busApi.search(query));
 
   function update(changes: Record<string, string | undefined>) {

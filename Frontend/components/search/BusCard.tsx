@@ -51,7 +51,7 @@ export function BusCard({ bus, date }: { bus: Bus; date: string }) {
         <div className="flex items-center justify-between gap-4 border-t border-border pt-4 md:w-48 md:flex-col md:items-end md:border-l md:border-t-0 md:pl-6 md:pt-0">
           <div className="md:text-right">
             <p className="text-xs text-muted">Starting at</p>
-            <p className="text-2xl font-extrabold tracking-tight">{formatINR(FARE_PER_SEAT)}</p>
+            <p className="text-2xl font-extrabold tracking-tight">{formatINR(bus.fare ?? FARE_PER_SEAT)}</p>
             <p className="text-xs text-muted">
               {bus.totalSeats} seats · {busTypeLabel(bus.busType)}
             </p>

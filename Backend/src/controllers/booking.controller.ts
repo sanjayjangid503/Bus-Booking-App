@@ -4,14 +4,15 @@ import {cancelBookingService, createBookingService, getBookingDetailsService, ge
 
 export const createBookingController = async (req: Request, res: Response) => {
     try {
-        const { busId, travelDate, seats, passengers } = req.body
+        const { busId, travelDate, seats, passengers, expectedAmount } = req.body
         const userId = req.userId
         const createBooking = await createBookingService(
             userId, 
             busId, 
             travelDate, 
             seats, 
-            passengers
+            passengers,
+            expectedAmount
         ) 
 
         return res.status(HTTP_STATUS.CREATED).json({

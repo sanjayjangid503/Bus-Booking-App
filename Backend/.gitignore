@@ -1,3 +1,6 @@
 node_modules
 .env
 dist
+
+# Local browser verification screenshots
+test-artifacts/

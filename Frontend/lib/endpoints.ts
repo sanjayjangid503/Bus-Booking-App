@@ -17,7 +17,7 @@ export const authApi = {
 export const busApi = {
   cities: () => request<{ result: Cities }>("/buses/cities").then((r) => r.result),
 
-  search: (params: { from?: string; to?: string; busType?: BusType; page?: number; limit?: number }) =>
+  search: (params: { date?: string; from?: string; to?: string; busType?: BusType; page?: number; limit?: number }) =>
     request<{ result: { buses: Bus[]; pagination: Pagination } }>("/buses/search", { query: params }).then(
       (r) => r.result,
     ),
@@ -28,7 +28,7 @@ export const busApi = {
     request<{ seats: Seat[] }>(`/buses/${id}/seats`, { query: { date } }).then((r) => r.seats),
 
   lock: (id: string, travelDate: string, seats: string[]) =>
-    request<{ data: { lockExpireAt: string } }>(`/buses/${id}/seats/lock`, {
+    request<{ data: { lockExpireAt: string; fare: number } }>(`/buses/${id}/seats/lock`, {
       method: "POST",
       auth: true,
       body: { travelDate, seats },
@@ -39,11 +39,11 @@ export const busApi = {
 };
 
 export const bookingApi = {
-  create: (busId: string, travelDate: string, seats: string[], passengers: Passenger[]) =>
+  create: (busId: string, travelDate: string, seats: string[], passengers: Passenger[], expectedAmount?: number) =>
     request<{ result: Booking }>("/bookings", {
       method: "POST",
       auth: true,
-      body: { busId, travelDate, seats, passengers },
+      body: { busId, travelDate, seats, passengers, expectedAmount },
     }).then((r) => r.result),
 
   list: (params: { page: number; limit: number; status?: BookingStatus; sort: "asc" | "desc" }) =>

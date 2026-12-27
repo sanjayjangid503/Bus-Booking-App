@@ -1,4 +1,5 @@
 import mongoose from "mongoose"
+import { bookableBus } from "./inventory.service.js";
 import Bus from "../models/Bus.model.js"
 import User from "../models/User.model.js"
 import seatReservation from "../models/seatReservation.model.js"
@@ -11,7 +12,8 @@ export const createBookingService = async (
     busId: string,
     travelDate: string,
     seats: string[],
-    passengers: Passenger[]
+    passengers: Passenger[],
+    expectedAmount?: number
 ) => {
     const user = await User.findById(userId)
     if(!user) {
@@ -150,8 +152,7 @@ export const createBookingService = async (
         throw new Error("Each selected seat must have exactly one passenger");
     }
 
-    const pricePerSeat = 850;
-    const totalAmount = pricePerSeat * seats.length;
+
 
     const bookingNumber = `BUS-${randomUUID().slice(0, 8).toUpperCase()}`;
 
@@ -161,6 +162,10 @@ export const createBookingService = async (
         let createdBooking;
 
         await session.withTransaction(async() => {
+            const currentBus = await bookableBus(busId, travelDate, session);
+            if (seats.some(seat => !currentBus.seatLayout.flat().includes(seat))) throw new Error("Seat layout changed. Please select seats again.");
+            const totalAmount = Math.round((currentBus.fare ?? 850) * seats.length * 100) / 100;
+            if (expectedAmount !== undefined && Math.round(expectedAmount * 100) !== Math.round(totalAmount * 100)) throw new Error("Fare changed. Please select your seats again.");
             const now = new Date()
             const userObjectId = new mongoose.Types.ObjectId(userId)
 

@@ -14,12 +14,12 @@ export function PopularRoutes() {
 
   if (error) return null;
 
-  const routes = new Map<string, { from: string; to: string; duration: number; buses: number }>();
+  const routes = new Map<string, { from: string; to: string; duration: number; fare: number; buses: number }>();
   for (const bus of data?.buses ?? []) {
     const key = `${bus.route.from}-${bus.route.to}`;
     const existing = routes.get(key);
-    if (existing) existing.buses += 1;
-    else routes.set(key, { from: bus.route.from, to: bus.route.to, duration: bus.route.duration, buses: 1 });
+    if (existing) { existing.buses += 1; existing.fare = Math.min(existing.fare, bus.fare ?? FARE_PER_SEAT); }
+    else routes.set(key, { from: bus.route.from, to: bus.route.to, duration: bus.route.duration, fare: bus.fare ?? FARE_PER_SEAT, buses: 1 });
   }
 
   return (
@@ -57,7 +57,7 @@ export function PopularRoutes() {
                     </span>
                   </div>
                   <p className="mt-5 text-sm text-muted">
-                    Starting at <span className="text-lg font-extrabold text-fg">{formatINR(FARE_PER_SEAT)}</span>
+                    Starting at <span className="text-lg font-extrabold text-fg">{formatINR(r.fare)}</span>
                   </p>
                 </div>
               </Link>

@@ -20,6 +20,10 @@ const routeStopSchema = new Schema<RouteStop>({
 }, {_id: false})
 
 const routeSchema = new Schema<IRoute>({
+    isActive: { type: Boolean, default: true },
+    inventoryVersion: { type: Number, default: 0 },
+    boardingPoints: { type: [String], default: [] },
+    droppingPoints: { type: [String], default: [] },
     from: {
         type: String,
         required: true,

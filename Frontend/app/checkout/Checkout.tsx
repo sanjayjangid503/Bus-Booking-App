@@ -94,6 +94,7 @@ function CheckoutForm({ draft }: { draft: BookingDraft }) {
         draft.travelDate,
         draft.seats,
         passengers.map((p) => ({ seat: p.seat, name: p.name.trim(), age: Number(p.age), gender: p.gender as Gender })),
+        total,
       );
       // The ticket page clears the draft, so this page doesn't flash its empty state first.
       toast.success("Booking confirmed! Have a great trip.");

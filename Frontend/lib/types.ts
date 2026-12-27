@@ -4,6 +4,8 @@ export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
 
 export interface User {
+  role?: "USER" | "ADMIN";
+  isBlocked?: boolean;
   _id: string;
   name: string;
   email: string;
@@ -16,6 +18,9 @@ export interface RouteStop {
 }
 
 export interface Route {
+  isActive?: boolean;
+  boardingPoints?: string[];
+  droppingPoints?: string[];
   _id: string;
   from: string;
   to: string;
@@ -24,6 +29,10 @@ export interface Route {
 }
 
 export interface Bus {
+  fare?: number;
+  departureTime?: string;
+  amenities?: string[];
+  isActive?: boolean;
   _id: string;
   operator: string;
   busNumber: string;

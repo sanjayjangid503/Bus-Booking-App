@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { bookableBus } from "./inventory.service.js";
 import Bus from "../models/Bus.model.js";
 import Route from "../models/Route.model.js";
 import SeatReservation from "../models/seatReservation.model.js";
@@ -18,7 +19,7 @@ export const busSearchService = async (query: BusSearchQuery) => {
     const page = Math.max(1, Number(query.page) || 1)
     const limit = Math.max(1, Number(query.limit) || 10)
 
-     const routeFilter: any = {}
+     const routeFilter: any = { isActive: { $ne: false } }
 
      if(from || to) {
         if(from) {
@@ -47,9 +48,11 @@ export const busSearchService = async (query: BusSearchQuery) => {
     }
 
     const busFilter: {
+        isActive: { $ne: boolean };
         route: { $in: typeof routeIds };
         busType?: BusType;
     } = {
+        isActive: { $ne: false },
         route: {
             $in: routeIds,
         },
@@ -59,11 +62,18 @@ export const busSearchService = async (query: BusSearchQuery) => {
         busFilter.busType = busType
     }
 
+
+    if (query.date && !isValidTravelDate(query.date)) throw new Error("Invalid travel date");
+    const dateFilter = query.date ? { $and: [
+        { $or: [{ operatingDays: new Date(query.date + "T00:00:00Z").getUTCDay() }, { operatingDays: { $exists: false } }] },
+        { unavailableDates: { $ne: query.date } }
+    ] } : {};
+    const searchFilter = { ...busFilter, ...dateFilter };
     const skip = (page - 1) * limit
 
-    const total = await Bus.countDocuments(busFilter)
+    const total = await Bus.countDocuments(searchFilter)
 
-    const buses = await Bus.find(busFilter)
+    const buses = await Bus.find(searchFilter)
         .populate("route")
         .skip(skip)
         .limit(limit) 
@@ -113,7 +123,7 @@ export const getSeatService = async (busId: any, date: string ) => {
         .filter((seat: any) => seat !== "")
         .map((seat: any) => ({
             seatNumber: seat,
-            price: 850,
+            price: bus.fare ?? 850,
             status: reservationMap.get(seat) ?? 'AVAILABLE'
         }));
 
@@ -172,9 +182,13 @@ export const lockSeatsService = async (
         lockExpiresAt: { $lte: now }
     })
 
+    let lockedFare = bus.fare ?? 850;
     const session = await mongoose.startSession()
     try {
         await session.withTransaction(async() => {
+            const currentBus = await bookableBus(String(busId), travelDate, session);
+            lockedFare = currentBus.fare ?? 850;
+            if (seats.some(seat => !currentBus.seatLayout.flat().includes(seat))) throw new Error("Seat layout changed");
             for (const seat of seats) {
                 const result = await SeatReservation.updateOne(
                     {
@@ -242,6 +256,7 @@ export const lockSeatsService = async (
         seats,
         status: "LOCKED",
         lockExpireAt,
+        fare: lockedFare,
     }
 }
 
@@ -284,8 +299,8 @@ export const lockSeatDeleteService = async (
 
 export const getCitiesService = async () => {
     const [from, to] = await Promise.all([
-        Route.distinct("from"),
-        Route.distinct("to"),
+        Route.distinct("from", { isActive: { $ne: false } }),
+        Route.distinct("to", { isActive: { $ne: false } }),
     ])
 
     return {

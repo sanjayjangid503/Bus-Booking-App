@@ -97,7 +97,7 @@ export function SeatSelection() {
         travelDate: date,
         seats: selected,
         lockExpireAt: lock.lockExpireAt,
-        fare: FARE_PER_SEAT,
+        fare: lock.fare,
         bus: {
           operator: bus.data.operator,
           busNumber: bus.data.busNumber,

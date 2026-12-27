@@ -8,6 +8,10 @@ export interface RouteStop {
 }
 
 export interface IRoute extends Document {
+    isActive: boolean;
+    inventoryVersion: number;
+    boardingPoints: string[];
+    droppingPoints: string[];
     from: string;
     to: string;
     stopes: RouteStop[];

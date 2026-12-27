@@ -4,6 +4,8 @@ import type { IUser } from "../types/auth.types.js";
 
 
 const userSchema = new Schema<IUser>({
+    role: { type: String, enum: ["USER", "ADMIN"], default: "USER" },
+    isBlocked: { type: Boolean, default: false },
     name: {
         type: String,
         required: true,

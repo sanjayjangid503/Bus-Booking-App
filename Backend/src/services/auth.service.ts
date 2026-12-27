@@ -19,13 +19,15 @@ export const createUserService = async (userInput: IUser) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role ?? "USER",
+        isBlocked: user.isBlocked ?? false,
     }
 }
 
 export const loginUserService = async (userInput: ILoginInput) => {
     const {email, password} = userInput;
     const user = await User.findOne({email: email.toLowerCase()}).select("+password")
-    if(!user) {
+    if(!user || user.isBlocked) {
         throw new Error("Invalid email or password")
     }
 
@@ -38,6 +40,8 @@ export const loginUserService = async (userInput: ILoginInput) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role ?? "USER",
+        isBlocked: user.isBlocked ?? false,
     }
 }
 
