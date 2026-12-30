@@ -1,6 +1,6 @@
 import express from "express";
 import { protect } from "../middleware/auth.middleware.js";
-import { cancelBookingController, createBookingController, getBookingController, getBookingDetailsController } from "../controllers/booking.controller.js";
+import { cancelBookingController, createBookingController, getBookingController, getBookingDetailsController } from "../modules/bookings/booking.controller.js";
 
 const Router = express.Router()
 

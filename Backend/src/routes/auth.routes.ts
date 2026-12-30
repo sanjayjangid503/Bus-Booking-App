@@ -1,5 +1,5 @@
 import express from "express"
-import { registerController, loginController, getCurrentUserController } from "../controllers/auth.controller.js"
+import { registerController, loginController, getCurrentUserController } from "../modules/auth/auth.controller.js"
 import { protect } from "../middleware/auth.middleware.js"
 
 

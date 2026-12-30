@@ -6,12 +6,14 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = randomBytes(48).toString("hex");
 const { default: app } = await import("../dist/app.js");
-const { default: User } = await import("../dist/models/User.model.js");
-const { default: Bus } = await import("../dist/models/Bus.model.js");
-const { default: Route } = await import("../dist/models/Route.model.js");
-const { default: Booking } = await import("../dist/models/Booking.model.js");
-const { default: Reservation } = await import("../dist/models/seatReservation.model.js");
-const { tokenGeneration } = await import("../dist/utils/jwt.js");
+const { default: User } = await import("../dist/modules/users/User.model.js");
+const { default: Bus } = await import("../dist/modules/fleet/Bus.model.js");
+const { default: Route } = await import("../dist/modules/bus-routes/Route.model.js");
+const { default: Booking } = await import("../dist/modules/bookings/Booking.model.js");
+const { default: Reservation } = await import("../dist/modules/seat-inventory/seatReservation.model.js");
+const { tokenGeneration } = await import("../dist/modules/auth/jwt.js");
+const adminPassword = randomBytes(20).toString("hex");
+const userPassword = randomBytes(20).toString("hex");
 let replica, server, base, admin, user, adminToken, userToken, route, bus, booking;
 const travelDate = new Date(Date.now() + 10 * 86400000).toISOString().slice(0,10);
 const routeInput = { from: "Jaipur", to: "Delhi", duration: 300, stopes: [], boardingPoints: ["Central stand"], droppingPoints: ["Main terminal"], isActive: true };
@@ -21,19 +23,21 @@ async function api(path, { token = adminToken, method = "GET", body } = {}) {
         method, headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
-    return { status: response.status, data: await response.json() };
+    return { status: response.status, data: response.status === 204 ? null : await response.json() };
 }
 before(async () => {
     replica = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: "8.2.1" } });
     await mongoose.connect(replica.getUri());
     await Promise.all([User.init(), Bus.init(), Route.init(), Booking.init(), Reservation.init()]);
-    admin = await User.create({ name: "Admin", email: "admin@example.test", password: randomBytes(20).toString("hex"), role: "ADMIN" });
-    user = await User.create({ name: "Passenger", email: "passenger@example.test", password: randomBytes(20).toString("hex") });
-    adminToken = tokenGeneration(String(admin._id));
+    admin = await User.create({ name: "Admin", email: "admin@example.test", password: adminPassword, role: "ADMIN" });
+    user = await User.create({ name: "Passenger", email: "passenger@example.test", password: userPassword });
     userToken = tokenGeneration(String(user._id));
     server = app.listen(0, "127.0.0.1");
     await new Promise(resolve => server.once("listening", resolve));
     base = "http://127.0.0.1:" + server.address().port + "/api";
+    const login = await api("/admin/auth/login", { token: "", method: "POST", body: { email: admin.email, password: adminPassword } });
+    assert.equal(login.status, 200);
+    adminToken = login.data.token;
 });
 after(async () => {
     if (server) await new Promise(resolve => server.close(resolve));
@@ -45,7 +49,7 @@ test("admin and customer integration", async t => {
     await t.test("all admin endpoints reject anonymous and ordinary users", async () => {
         for (const [method,path] of [["GET","/dashboard"],["GET","/buses"],["POST","/buses"],["PATCH","/buses/" + new mongoose.Types.ObjectId()],["GET","/routes"],["POST","/routes"],["PATCH","/routes/" + new mongoose.Types.ObjectId()],["GET","/bookings"],["GET","/bookings/" + new mongoose.Types.ObjectId()],["PATCH","/bookings/" + new mongoose.Types.ObjectId() + "/status"],["GET","/users"],["PATCH","/users/" + user._id]]) {
             assert.equal((await api("/admin" + path, { method, token: "", body: method === "GET" ? undefined : {} })).status, 401);
-            assert.equal((await api("/admin" + path, { method, token: userToken, body: method === "GET" ? undefined : {} })).status, 403);
+            assert.equal((await api("/admin" + path, { method, token: userToken, body: method === "GET" ? undefined : {} })).status, 401);
         }
     });
     await t.test("public signup cannot assign an admin role or blocked state", async () => {
@@ -53,11 +57,11 @@ test("admin and customer integration", async t => {
         assert.equal(result.status, 201);
         assert.equal(result.data.data.role, "USER");
         assert.equal(result.data.data.isBlocked, false);
-        assert.equal((await api("/admin/dashboard", { token: result.data.token })).status, 403);
+        assert.equal((await api("/admin/dashboard", { token: result.data.token })).status, 401);
     });
     await t.test("roles are re-read for existing sessions", async () => {
         await User.updateOne({ _id: admin._id }, { role: "USER" });
-        assert.equal((await api("/admin/dashboard")).status, 403);
+        assert.equal((await api("/admin/dashboard")).status, 401);
         await User.updateOne({ _id: admin._id }, { role: "ADMIN" });
     });
     await t.test("creates a route and bus with server validation", async () => {
@@ -192,5 +196,97 @@ test("admin and customer integration", async t => {
         const current = await Booking.findOne({ bus: bus._id, seats: "2", status: "CONFIRMED" });
         assert.equal((await api("/bookings/" + current._id + "/cancel", { token: userToken, method: "PATCH" })).status, 200);
         assert.equal((await Reservation.findOne({ bus: bus._id, seatNumber: "2" })).status, "AVAILABLE");
+    });
+
+    await t.test("administrator login rejects customer accounts and customer tokens", async () => {
+        const customer = await api("/admin/auth/login", { token: "", method: "POST", body: { email: user.email, password: userPassword } });
+        assert.equal(customer.status, 401);
+        assert.equal((await api("/admin/dashboard", { token: tokenGeneration(String(admin._id)) })).status, 401);
+        assert.equal((await api("/bookings", { token: adminToken })).status, 401);
+    });
+    await t.test("only a Super Admin can issue email-bound, single-use invitations", async () => {
+        const email = "new-admin@example.test";
+        const path = "/admin/settings/invitations";
+        assert.equal((await api(path, { method: "POST", body: { email } })).status, 403);
+        const superAdmin = await User.create({ name: "Super Admin", email: "super@example.test", password: adminPassword, role: "SUPER_ADMIN" });
+        const login = await api("/admin/auth/login", { token: "", method: "POST", body: { email: superAdmin.email, password: adminPassword } });
+        assert.equal(login.status, 200);
+        const result = await api(path, { token: login.data.token, method: "POST", body: { email } });
+        assert.equal(result.status, 201);
+        const body = { name: "Invited Admin", email, password: adminPassword, invitation: result.data.token, role: "SUPER_ADMIN" };
+        const register = body => api("/admin/auth/register", { token: "", method: "POST", body });
+        assert.equal((await register({ ...body, email: "wrong@example.test" })).status, 400);
+        const attempts = await Promise.all([register(body), register(body)]);
+        assert.deepEqual(attempts.map(r => r.status).sort(), [201, 400]);
+        const newLogin = await api("/admin/auth/login", { token: "", method: "POST", body: { email, password: adminPassword } });
+        assert.equal(newLogin.data.user.role, "ADMIN");
+        const filtered = await api("/admin/users?role=SUPER_ADMIN&page=1&limit=1");
+        assert.equal(filtered.data.pagination.total, 1);
+        assert.equal(filtered.data.items[0].email, superAdmin.email);
+    });
+    await t.test("profile changes, session revocation, logout and password changes work", async () => {
+        const login = (password = adminPassword) => api("/admin/auth/login", { token: "", method: "POST", body: { email: admin.email, password } });
+        const profile = await api("/admin/profile", { method: "PATCH", body: { name: "Updated Admin", role: "SUPER_ADMIN" } });
+        assert.equal(profile.data.name, "Updated Admin");
+        assert.equal(profile.data.role, "ADMIN");
+        const other = await login();
+        const sessions = await api("/admin/settings/sessions");
+        assert.equal(sessions.data.length, 2);
+        const otherId = sessions.data.find(session => !session.current).id;
+        assert.equal((await api("/admin/settings/sessions/" + otherId, { method: "DELETE" })).status, 204);
+        assert.equal((await api("/admin/auth/session", { token: other.data.token })).status, 401);
+        const loggedOut = await login();
+        assert.equal((await api("/admin/auth/logout", { token: loggedOut.data.token, method: "POST" })).status, 204);
+        assert.equal((await api("/admin/dashboard", { token: loggedOut.data.token })).status, 401);
+        const replacement = randomBytes(20).toString("hex");
+        const passwordBody = { currentPassword: adminPassword, password: replacement };
+        assert.equal((await api("/admin/settings/password", { method: "PATCH", body: { ...passwordBody, currentPassword: "wrong" } })).status, 400);
+        assert.equal((await api("/admin/settings/password", { method: "PATCH", body: passwordBody })).status, 204);
+        assert.equal((await api("/admin/auth/session")).status, 401);
+        assert.equal((await login()).status, 401);
+        assert.equal((await login(replacement)).status, 200);
+    });
+
+    await t.test("Super Admin authorization, approvals, permissions, and audit records", async () => {
+        const elevated = await User.create({
+            name: "Governance", email: "governance@example.test", password: adminPassword, role: "SUPER_ADMIN",
+        });
+        const signIn = (path, email, password = adminPassword) =>
+            api(path, { token: "", method: "POST", body: { email, password } });
+        assert.equal((await signIn("/super-admin/login", user.email, userPassword)).status, 401);
+        const login = await signIn("/super-admin/login", elevated.email);
+        assert.equal(login.status, 200);
+        const token = login.data.token;
+        for (const endpoint of ["dashboard","accounts","requests","policy","audit-logs"]) {
+            assert.equal((await api("/super-admin/" + endpoint, {token:""})).status, 401);
+        }
+        const adminLogin = await signIn("/admin/auth/login", elevated.email);
+        assert.equal(adminLogin.status, 200);
+        const email = "approved@example.test";
+        const mutate = (path, body, method = "POST", bearer = token) => api(path, { token: bearer, method, body });
+        assert.equal((await mutate("/super-admin/requests",{name:"Applicant",email},"POST","")).status, 202);
+        const requests = await api("/super-admin/requests",{token});
+        const application = requests.data.items.find(item => item.email === email);
+        const approval = await mutate("/super-admin/requests/"+application._id,{decision:"APPROVED"});
+        assert.equal(approval.status, 200);
+        assert.equal((await mutate("/admin/auth/register",{name:"Applicant",email,password:adminPassword,invitation:approval.data.token,role:"SUPER_ADMIN"},"POST","")).status,201);
+        const applicant = await signIn("/admin/auth/login",email);
+        assert.equal(applicant.data.user.role,"ADMIN");
+        assert.equal((await signIn("/super-admin/login",email)).status,401);
+        for (const endpoint of ["dashboard","accounts","requests","policy","audit-logs"]) {
+            assert.equal((await api("/super-admin/" + endpoint, {token:applicant.data.token})).status,403);
+        }
+        assert.equal((await mutate("/admin/users/"+elevated.id,{isBlocked:true},"PATCH",applicant.data.token)).status,409);
+        assert.equal((await mutate("/super-admin/accounts/"+elevated.id,{role:"USER"},"PATCH")).status,409);
+        assert.equal((await mutate("/super-admin/accounts/"+applicant.data.user._id,{role:"SUPER_ADMIN"},"PATCH")).status,400);
+        assert.equal((await mutate("/super-admin/policy",{permissions:["users.read"]},"PATCH")).status,200);
+        assert.equal((await api("/admin/users",{token:applicant.data.token})).status,200);
+        assert.equal((await api("/admin/dashboard",{token:applicant.data.token})).status,403);
+        assert.equal((await mutate("/admin/users/"+user.id,{isBlocked:true},"PATCH",applicant.data.token)).status,403);
+        assert.equal((await mutate("/super-admin/accounts/"+applicant.data.user._id,{status:"SUSPENDED"},"PATCH")).status,200);
+        assert.equal((await api("/admin/auth/session",{token:applicant.data.token})).status,401);
+        assert.equal((await signIn("/admin/auth/login",email)).status,401);
+        const logs = await api("/super-admin/audit-logs",{token});
+        assert.ok(logs.data.items.some(entry=>entry.actor===elevated.email && entry.action.includes("/policy")));
     });
 });

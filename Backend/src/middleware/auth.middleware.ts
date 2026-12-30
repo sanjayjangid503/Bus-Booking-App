@@ -1,9 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
-import { verifyToken } from "../utils/jwt.js";
-import User from "../models/User.model.js";
+import { verifyToken } from "../modules/auth/jwt.js";
+import User from "../modules/users/User.model.js";
+import type { UserRole } from "../modules/auth/auth.types.js";
 declare global {
     namespace Express {
-        interface Request { userId: string; userRole: "USER" | "ADMIN"; }
+        interface Request { userId: string; userRole: UserRole; }
     }
 }
 export const protect = async (req: Request, res: Response, next: NextFunction) => {
@@ -18,8 +19,4 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
         req.userRole = user.role ?? "USER";
         next();
     } catch (error) { next(error); }
-};
-export const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
-    if (req.userRole !== "ADMIN") return res.status(403).json({ success: false, message: "Administrator access required" });
-    next();
 };

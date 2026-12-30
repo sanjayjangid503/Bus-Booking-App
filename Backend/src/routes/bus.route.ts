@@ -1,5 +1,5 @@
 import express from "express"
-import { searchBusController, getBusController, getSeatController, lockSeatController, deleteSeatController, getCitiesController} from "../controllers/bus.controller.js"
+import { searchBusController, getBusController, getSeatController, lockSeatController, deleteSeatController, getCitiesController} from "../modules/fleet/bus.controller.js"
 import { protect } from "../middleware/auth.middleware.js"
 
 const Router = express.Router()

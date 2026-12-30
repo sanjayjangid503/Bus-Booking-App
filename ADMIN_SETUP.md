@@ -1,7 +1,7 @@
 # BusGo admin panel
 
-The admin panel is available at /admin and uses the existing BusGo login.
-Its pages are /admin, /admin/buses, /admin/routes, /admin/bookings and /admin/users.
+Sign in to BusGo Admin at /admin/login. The /admin shortcut opens /admin/dashboard.
+The panel includes users, buses, routes, bookings, profile and settings. Invited administrators register at /admin/register.
 
 ## Local setup
 
@@ -15,22 +15,21 @@ Use Node.js 24 (see .nvmrc). The installed Node 27 alpha was found to cause a Ne
 4. Set NEXT_PUBLIC_API_URL=http://localhost:5000/api in Frontend/.env.local.
    Restart/rebuild Next.js after changing this public environment variable.
    The existing fallback points to a hosted backend, which must also be updated before it can serve the admin APIs.
-5. In Backend, run npm run admin:create from an interactive terminal.
+5. In Backend, run npm run admin:create -- --super-admin from an interactive terminal to create the first Super Admin. Existing Admin accounts can sign in with their current credentials.
    Enter a name, a new dedicated email address and a password of at least 12 characters (at most 72 UTF-8 bytes).
    Password entry is hidden. The command does not accept credentials on the command line,
    print them, promote existing accounts, or create a default account.
 6. Run npm run dev in Backend and npm run dev in Frontend in separate terminals.
-7. Open http://localhost:3000/admin and sign in with the new admin account.
-   Signed-in admins also have an Admin panel link in their account menu.
+7. Open http://localhost:3000/admin/login and sign in. In Settings, a Super Admin can generate an invitation for a new email address and privately share the code with the recipient. The recipient registers at /admin/register using that address and code.
 
 No admin account was automatically created by this implementation.
 
 ## Management behavior
 
-- Every /api/admin endpoint requires a valid bearer token and a database-backed ADMIN role.
-  Public registration explicitly selects name, email and password, so extra role fields are ignored.
-  Frontend admin pages verify the current account through /api/auth/user before mounting their contents.
-  API authorization is the security boundary; no admin data is included in static page HTML.
+- Admin login and invitation registration have dedicated, rate-limited endpoints. All management APIs require an active, eight-hour admin session and a current ADMIN or SUPER_ADMIN role.
+- A Super Admin can issue invitations. Each code is tied to a new email address, expires after 24 hours, and creates one Admin account. The Super Admin shares the code directly.
+- Admin sessions use bearer credentials stored in browser sessionStorage and hashes stored in MongoDB. Logout revokes the current session. Settings can revoke other sessions. Password changes invalidate every admin session for the account.
+- The admin layout verifies the current session through /api/admin/auth/session before rendering protected pages. Customer authentication remains separate.
 - Blocking applies to every protected API request, including existing tokens, and prevents login.
   Blocking does not cancel existing bookings. Admins cannot block themselves or other admin accounts.
 - A bus is a recurring service with one route and departure time, matching the existing model.
@@ -79,16 +78,18 @@ The booking trend uses creation dates in UTC and includes all statuses over the 
 ## Main implementation files
 
 - Backend/src/routes/admin.routes.ts: protected, paginated admin APIs and validation/error responses.
-- Backend/src/services/admin.service.ts: dashboard queries and transactional management actions.
-- Backend/src/services/inventory.service.ts: shared booking/schedule checks and concurrency coordination.
-- Backend/src/utils/admin-validation.ts: input validation.
+- Backend/src/modules/governance/admin.service.ts: dashboard queries and transactional management actions.
+- Backend/src/modules/seat-inventory/inventory.service.ts: shared booking/schedule checks and concurrency coordination.
+- Backend/src/modules/governance/admin-validation.ts: input validation.
 - Backend/src/middleware/auth.middleware.ts: database-backed role and blocking checks.
-- Backend/src/scripts/create-admin.ts: interactive admin creation.
-- Backend/src/models and types: compatible role, availability, fare and schedule fields.
-- Backend/src/services/bus.service.ts and booking.service.ts: configured fares, availability and safe seat operations.
-- Frontend/app/admin: dashboard and management pages.
-- Frontend/components/admin: admin gate, forms, tables and confirmation dialogs.
-- Frontend/lib/admin.ts: typed admin API helpers.
+- Backend/database/seeds/create-admin.ts: interactive admin creation.
+- Backend/src/modules: compatible role, availability, fare and schedule fields.
+- Backend/src/modules/fleet/bus.service.ts and Backend/src/modules/bookings/booking.service.ts: configured fares, availability and safe seat operations.
+- Frontend/src/app/admin: dashboard and management pages.
+- Frontend/src/app/guards: administrative access checks.
+- Frontend/src/components/Admin and Frontend/src/components/SuperAdmin: area-specific navigation and features.
+- Frontend/src/components/Shared/Workspace: reusable dashboards, account views, forms, tables and confirmation dialogs.
+- Frontend/src/shared/api/admin.ts: typed admin API helpers.
 - Customer search, seat selection and checkout: configured prices and expected-amount checks.
 
 ## Verification
@@ -108,6 +109,6 @@ In Frontend:
 - npm run lint
 - npm run build
 
-The project currently uses bearer tokens in browser localStorage, preserving its existing auth architecture.
+Customer sessions continue to use bearer tokens in browser localStorage.
 Production deployment needs the configured database, backend URL and a strong JWT secret.
 Review package-manager security advisories for existing dependencies before publishing.
